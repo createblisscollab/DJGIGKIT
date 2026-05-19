@@ -1,0 +1,2287 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>DJ Gig Rate Calculator</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --accent: #4f46e5;        /* indigo-600 — slightly deeper for light bg */
+    --accent-hover: #4338ca;  /* indigo-700 */
+    --accent-glow: rgba(79, 70, 229, 0.18);
+    --accent-soft: rgba(79, 70, 229, 0.06);
+    --accent-tint: rgba(79, 70, 229, 0.08);
+    --ink: #111827;            /* slate-900 */
+    --ink-2: #1f2937;          /* slate-800 */
+    --ink-3: #374151;          /* slate-700 */
+    --mute: #6b7280;           /* slate-500 */
+    --mute-2: #9ca3af;         /* slate-400 */
+    --line: #e5e7eb;           /* slate-200 */
+    --line-2: #eef0f3;
+    --surface: #ffffff;
+    --canvas: #fafafa;
+    --canvas-2: #f5f5f7;
+  }
+  * { -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+  body {
+    font-family: 'Inter', system-ui, sans-serif;
+    background: var(--canvas);
+    color: var(--ink-2);
+    font-feature-settings: "cv11", "ss01", "ss03";
+    letter-spacing: -0.011em;
+  }
+  .mono { font-family: 'JetBrains Mono', monospace; }
+
+  /* Atmospheric background — light, airy */
+  .bg-grid {
+    background-image:
+      linear-gradient(rgba(17, 24, 39, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(17, 24, 39, 0.035) 1px, transparent 1px);
+    background-size: 56px 56px;
+  }
+  .bg-glow {
+    background:
+      radial-gradient(ellipse 80% 50% at 20% 0%, rgba(79, 70, 229, 0.06), transparent 70%),
+      radial-gradient(ellipse 60% 40% at 80% 100%, rgba(79, 70, 229, 0.03), transparent 70%);
+  }
+
+  /* Custom slider */
+  .slider {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 6px;
+    background: #e5e7eb;
+    border-radius: 999px;
+    outline: none;
+    transition: background 0.2s;
+  }
+  .slider::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: #ffffff;
+    border: 2px solid var(--accent);
+    cursor: pointer;
+    box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.1), 0 2px 6px rgba(17, 24, 39, 0.12);
+    transition: transform 0.15s ease-out, box-shadow 0.2s;
+  }
+  .slider::-webkit-slider-thumb:hover { transform: scale(1.15); box-shadow: 0 0 0 6px rgba(79, 70, 229, 0.15), 0 4px 10px rgba(17, 24, 39, 0.15); }
+  .slider::-moz-range-thumb {
+    width: 22px; height: 22px; border-radius: 50%;
+    background: #ffffff; border: 2px solid var(--accent);
+    cursor: pointer; box-shadow: 0 0 0 4px rgba(79, 70, 229, 0.1), 0 2px 6px rgba(17, 24, 39, 0.12);
+  }
+
+  /* Option card */
+  .opt {
+    position: relative;
+    background: #ffffff;
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 14px 16px;
+    cursor: pointer;
+    transition: all 0.2s ease-out;
+    overflow: hidden;
+  }
+  .opt:hover {
+    border-color: #d1d5db;
+    background: #fcfcfd;
+    transform: translateY(-1px);
+    box-shadow: 0 4px 12px -4px rgba(17, 24, 39, 0.08);
+  }
+  .opt.active {
+    background: linear-gradient(135deg, rgba(79, 70, 229, 0.05), rgba(79, 70, 229, 0.01));
+    border-color: var(--accent);
+    box-shadow: 0 0 0 1px var(--accent), 0 6px 18px -6px rgba(79, 70, 229, 0.25);
+  }
+  .opt.active::before {
+    content: '';
+    position: absolute; inset: 0;
+    background: radial-gradient(circle at top right, rgba(79, 70, 229, 0.06), transparent 60%);
+    pointer-events: none;
+  }
+  .opt-title { color: var(--ink); font-weight: 600; font-size: 14px; letter-spacing: -0.01em; }
+  .opt.active .opt-title { color: var(--ink); }
+  .opt-sub { color: var(--mute); font-size: 11.5px; margin-top: 2px; letter-spacing: 0; }
+  .opt.active .opt-sub { color: var(--accent); }
+  .opt-check {
+    position: absolute; top: 12px; right: 12px;
+    width: 16px; height: 16px; border-radius: 50%;
+    border: 1.5px solid #d1d5db;
+    transition: all 0.2s;
+    display: flex; align-items: center; justify-content: center;
+  }
+  .opt.active .opt-check {
+    background: var(--accent);
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(79, 70, 229, 0.15);
+  }
+  .opt.active .opt-check::after {
+    content: ''; width: 5px; height: 5px; background: white; border-radius: 50%;
+  }
+
+  /* Toggle */
+  .toggle {
+    position: relative;
+    width: 44px; height: 24px;
+    background: #e5e7eb;
+    border-radius: 999px;
+    cursor: pointer;
+    transition: background 0.2s;
+    flex-shrink: 0;
+  }
+  .toggle::after {
+    content: '';
+    position: absolute; top: 3px; left: 3px;
+    width: 18px; height: 18px;
+    background: #ffffff;
+    border-radius: 50%;
+    box-shadow: 0 1px 3px rgba(17, 24, 39, 0.15);
+    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+  }
+  .toggle.on { background: var(--accent); }
+  .toggle.on::after { left: 23px; background: white; box-shadow: 0 1px 3px rgba(17, 24, 39, 0.2); }
+
+  /* Card */
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 20px;
+    box-shadow: 0 1px 2px rgba(17, 24, 39, 0.03), 0 4px 16px -4px rgba(17, 24, 39, 0.04);
+  }
+
+  /* Section label */
+  .section-label {
+    color: var(--mute);
+    font-size: 10.5px;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    font-weight: 600;
+  }
+  .section-num {
+    font-family: 'JetBrains Mono', monospace;
+    color: var(--accent);
+    font-size: 10px;
+    letter-spacing: 0.05em;
+  }
+
+  /* Glow button primary */
+  .btn-primary {
+    background: var(--ink);
+    color: white;
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-weight: 600;
+    font-size: 13.5px;
+    letter-spacing: -0.005em;
+    transition: all 0.2s;
+    box-shadow: 0 1px 2px rgba(17, 24, 39, 0.05), 0 4px 12px -2px rgba(17, 24, 39, 0.15);
+    cursor: pointer;
+    border: 1px solid var(--ink);
+  }
+  .btn-primary:hover { background: #000000; transform: translateY(-1px); box-shadow: 0 1px 2px rgba(17, 24, 39, 0.05), 0 6px 16px -2px rgba(17, 24, 39, 0.2); }
+  .btn-primary:active { transform: translateY(0); }
+
+  .btn-ghost {
+    background: #ffffff;
+    color: var(--ink-2);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-weight: 600;
+    font-size: 13.5px;
+    transition: all 0.2s;
+    cursor: pointer;
+  }
+  .btn-ghost:hover { background: #f9fafb; border-color: #d1d5db; color: var(--ink); }
+
+  /* Stat input */
+  .num-input {
+    background: #ffffff;
+    border: 1px solid var(--line);
+    color: var(--ink);
+    padding: 8px 12px;
+    border-radius: 10px;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 13px;
+    width: 100%;
+    transition: all 0.2s;
+  }
+  .num-input:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-tint); }
+
+  /* Live indicator */
+  .live-dot {
+    width: 6px; height: 6px;
+    background: #10b981;
+    border-radius: 50%;
+    box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7);
+    animation: pulse 2s infinite;
+  }
+  @keyframes pulse {
+    0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); }
+    70% { box-shadow: 0 0 0 8px rgba(16, 185, 129, 0); }
+    100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+  }
+
+  /* Total reveal */
+  .total-glow {
+    background: linear-gradient(135deg, #111827 0%, #1f2937 100%);
+    border: 1px solid var(--ink);
+    box-shadow: 0 8px 24px -8px rgba(17, 24, 39, 0.25);
+    color: white;
+  }
+
+  /* Line item animation */
+  .line-item { transition: all 0.3s ease-out; }
+  .line-amount { font-variant-numeric: tabular-nums; }
+
+  /* Number tick */
+  @keyframes tick {
+    0% { transform: translateY(0); opacity: 1; }
+    50% { transform: translateY(-3px); opacity: 0.6; }
+    100% { transform: translateY(0); opacity: 1; }
+  }
+  .ticking { animation: tick 0.3s ease-out; }
+
+  /* Scrollbar */
+  ::-webkit-scrollbar { width: 10px; height: 10px; }
+  ::-webkit-scrollbar-track { background: var(--canvas); }
+  ::-webkit-scrollbar-thumb { background: #d1d5db; border-radius: 999px; border: 2px solid var(--canvas); }
+  ::-webkit-scrollbar-thumb:hover { background: #9ca3af; }
+
+  /* Custom checkbox style for advanced */
+  .check-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 12px 14px;
+    background: #ffffff;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    transition: all 0.2s;
+    cursor: pointer;
+  }
+  .check-row:hover { border-color: #d1d5db; background: #fcfcfd; }
+  .check-row.on { border-color: var(--accent); background: rgba(79, 70, 229, 0.03); box-shadow: 0 0 0 1px var(--accent); }
+
+  /* Subtle entrance */
+  @keyframes fadeUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .fade-up { animation: fadeUp 0.5s ease-out both; }
+
+  /* Header logo accent */
+  .logo-dot {
+    width: 8px; height: 8px;
+    background: var(--accent);
+    border-radius: 2px;
+    transform: rotate(45deg);
+  }
+
+  details[open] .chev { transform: rotate(180deg); }
+  .chev { transition: transform 0.25s; }
+
+  /* Toast */
+  .toast {
+    position: fixed; bottom: 24px; left: 50%;
+    transform: translateX(-50%) translateY(80px);
+    background: var(--ink);
+    border: 1px solid var(--ink);
+    color: white;
+    padding: 12px 18px;
+    border-radius: 12px;
+    font-size: 13.5px;
+    font-weight: 500;
+    box-shadow: 0 12px 32px -8px rgba(17, 24, 39, 0.3);
+    opacity: 0;
+    transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 100;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  /* ===== Invoice Modal ===== */
+  .modal-overlay {
+    position: fixed; inset: 0;
+    background: rgba(17, 24, 39, 0.4);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    z-index: 200;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease-out;
+  }
+  .modal-overlay.show {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .modal-panel {
+    position: fixed;
+    top: 50%; left: 50%;
+    transform: translate(-50%, -48%) scale(0.96);
+    width: min(720px, calc(100vw - 32px));
+    max-height: calc(100vh - 48px);
+    background: var(--surface);
+    border-radius: 24px;
+    border: 1px solid var(--line);
+    box-shadow:
+      0 1px 2px rgba(17, 24, 39, 0.04),
+      0 25px 50px -12px rgba(17, 24, 39, 0.25);
+    z-index: 201;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.3s ease-out, transform 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .modal-panel.show {
+    transform: translate(-50%, -50%) scale(1);
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .modal-body {
+    overflow-y: auto;
+    padding: 24px 28px 4px;
+  }
+  .form-grid {
+    display: grid;
+    gap: 16px;
+  }
+  .form-grid-2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  @media (max-width: 600px) {
+    .form-grid-2 { grid-template-columns: 1fr; }
+  }
+  .form-label {
+    font-size: 10.5px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--mute);
+    display: block;
+    margin-bottom: 6px;
+  }
+  .form-input {
+    width: 100%;
+    background: #ffffff;
+    border: 1px solid var(--line);
+    color: var(--ink);
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 13.5px;
+    font-family: inherit;
+    transition: all 0.2s;
+    letter-spacing: -0.005em;
+  }
+  .form-input::placeholder { color: #c1c5cc; }
+  .form-input:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px var(--accent-tint);
+  }
+  textarea.form-input {
+    resize: vertical;
+    min-height: 64px;
+    font-family: inherit;
+    line-height: 1.5;
+  }
+  .form-section {
+    padding: 18px 0;
+    border-bottom: 1px solid var(--line-2);
+  }
+  .form-section:last-of-type { border-bottom: none; padding-bottom: 8px; }
+  .form-section-head {
+    display: flex; align-items: center; gap: 10px;
+    margin-bottom: 14px;
+  }
+  .form-section-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 10px;
+    color: var(--accent);
+    background: var(--accent-tint);
+    padding: 3px 7px;
+    border-radius: 5px;
+    font-weight: 600;
+  }
+  .form-section-title {
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--ink);
+    letter-spacing: -0.01em;
+  }
+  .form-section-sub {
+    font-size: 11.5px;
+    color: var(--mute);
+    margin-left: auto;
+  }
+  .modal-footer {
+    padding: 16px 28px 22px;
+    border-top: 1px solid var(--line);
+    background: var(--canvas-2);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    flex-shrink: 0;
+  }
+  .preview-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 10px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    font-size: 11.5px;
+    color: var(--ink-2);
+    font-family: 'JetBrains Mono', monospace;
+  }
+  .preview-pill .label { color: var(--mute); font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; font-family: 'Inter', sans-serif; font-weight: 600; }
+  .preview-pill .value { color: var(--ink); font-weight: 600; }
+  .preview-stat {
+    display: flex; flex-direction: column;
+    padding: 10px 14px;
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    gap: 4px;
+  }
+  .preview-stat.dark { background: var(--ink); border-color: var(--ink); }
+  .preview-stat .label {
+    color: var(--mute); font-size: 9.5px;
+    text-transform: uppercase; letter-spacing: 0.1em;
+    font-weight: 600;
+  }
+  .preview-stat.dark .label { color: #9ca3af; }
+  .preview-stat .value {
+    color: var(--ink); font-family: 'JetBrains Mono', monospace;
+    font-size: 14px; font-weight: 700;
+    font-variant-numeric: tabular-nums;
+  }
+  .preview-stat.dark .value { color: #ffffff; }
+  .preview-stat.accent .value { color: var(--accent); }
+</style>
+</head>
+<body class="min-h-screen relative">
+
+<!-- Atmospheric backdrop -->
+<div class="fixed inset-0 bg-grid pointer-events-none"></div>
+<div class="fixed inset-0 bg-glow pointer-events-none"></div>
+
+<div class="relative z-10">
+
+<!-- ============ HEADER ============ -->
+<header class="border-b border-slate-200 bg-white/80 backdrop-blur-xl sticky top-0 z-40">
+  <div class="max-w-7xl mx-auto px-6 lg:px-10 py-4 flex items-center justify-between">
+    <div class="flex items-center gap-3">
+      <div class="logo-dot"></div>
+      <div class="flex items-baseline gap-3">
+        <h1 class="text-[13px] font-bold uppercase tracking-[0.18em]" style="color: var(--ink);">DJ GIG RATE CALCULATOR</h1>
+        <span class="mono text-[10px] text-slate-400 hidden sm:inline px-1.5 py-0.5 rounded bg-slate-100 border border-slate-200">v1.0</span>
+      </div>
+    </div>
+    <div class="flex items-center gap-4">
+      <div class="hidden md:flex items-center gap-2 text-[11px] text-slate-500 mono">
+        <div class="live-dot"></div>
+        <span>LIVE QUOTE</span>
+      </div>
+      <div class="hidden lg:flex items-center gap-2 text-[11px] text-slate-500 uppercase tracking-wider">
+        <span>Currency</span>
+        <span class="font-semibold" style="color: var(--ink);">USD $</span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ============ HERO ============ -->
+<section class="max-w-7xl mx-auto px-6 lg:px-10 pt-10 pb-6">
+  <div class="flex items-center gap-2 mb-4">
+    <span class="section-num">/ 00</span>
+    <span class="section-label">Pricing Engine</span>
+  </div>
+  <h2 class="text-3xl md:text-5xl font-bold tracking-tight leading-[1.05] max-w-3xl" style="color: var(--ink);">
+    Smart gig pricing for <span style="color: var(--accent);">professional DJs</span>.
+  </h2>
+  <p class="text-slate-500 mt-3 max-w-xl text-[15px]">Built for working DJs who don't want to leave money on the table. Configure your gig, watch the quote build in real-time.</p>
+</section>
+
+<!-- ============ MAIN GRID ============ -->
+<main class="max-w-7xl mx-auto px-6 lg:px-10 pb-20 grid grid-cols-1 lg:grid-cols-5 gap-6">
+
+  <!-- ========== LEFT COLUMN: INPUTS ========== -->
+  <div class="lg:col-span-3 space-y-6">
+
+    <!-- Branding Strip -->
+    <div class="card p-5 md:p-6 fade-up flex items-center gap-4" style="animation-delay: 0.02s">
+      <div class="flex items-center justify-center w-10 h-10 rounded-xl bg-slate-50 border border-slate-200 shrink-0">
+        <svg class="w-4 h-4" style="color: var(--accent);" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 19V6l12-3v13M9 19c0 1.657-1.343 3-3 3s-3-1.343-3-3 1.343-3 3-3 3 1.343 3 3zm12-3c0 1.657-1.343 3-3 3s-3-1.343-3-3 1.343-3 3-3 3 1.343 3 3z"></path></svg>
+      </div>
+      <div class="flex-1 min-w-0">
+        <label class="text-[10.5px] font-semibold text-slate-500 uppercase tracking-wider block mb-1">DJ / Brand Name</label>
+        <input type="text" id="djName" placeholder="e.g. DJ Halcyon" autocomplete="off"
+          class="w-full bg-transparent border-0 outline-none font-semibold text-[15px] placeholder:text-slate-300 focus:placeholder:text-slate-400 p-0" style="color: var(--ink);" />
+      </div>
+      <div class="hidden sm:flex items-center gap-1.5 text-[10px] text-slate-500 mono uppercase tracking-wider shrink-0">
+        <div class="w-1.5 h-1.5 rounded-full bg-slate-300" id="brandStatus"></div>
+        <span id="brandStatusText">No brand set</span>
+      </div>
+    </div>
+
+    <!-- A. Event & Talent -->
+    <div class="card p-6 md:p-8 fade-up" style="animation-delay: 0.05s">
+      <div class="flex items-center justify-between mb-6">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span class="section-num">/ 01</span>
+            <span class="section-label">Event & Talent</span>
+          </div>
+          <h3 class="text-xl font-semibold text-slate-900 tracking-tight">Set the scene</h3>
+        </div>
+      </div>
+
+      <!-- Event Type -->
+      <div class="mb-6">
+        <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-3">Event Type</div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5" data-group="eventType">
+          <div class="opt" data-value="wedding" data-mult="1.4">
+            <div class="opt-check"></div>
+            <div class="opt-title">Wedding</div>
+            <div class="opt-sub">+40% premium</div>
+          </div>
+          <div class="opt" data-value="corporate" data-mult="1.35">
+            <div class="opt-check"></div>
+            <div class="opt-title">Corporate</div>
+            <div class="opt-sub">+35% premium</div>
+          </div>
+          <div class="opt active" data-value="nightclub" data-mult="1.0">
+            <div class="opt-check"></div>
+            <div class="opt-title">Nightclub</div>
+            <div class="opt-sub">Standard rate</div>
+          </div>
+          <div class="opt" data-value="private" data-mult="1.1">
+            <div class="opt-check"></div>
+            <div class="opt-title">Private Party</div>
+            <div class="opt-sub">+10% premium</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Day -->
+      <div class="mb-6">
+        <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-3">Day & Seasonality</div>
+        <div class="grid grid-cols-2 gap-2.5" data-group="day">
+          <div class="opt active" data-value="weekday" data-mult="1.0">
+            <div class="opt-check"></div>
+            <div class="opt-title">Weekday / Off-Peak</div>
+            <div class="opt-sub">Mon–Thu · standard</div>
+          </div>
+          <div class="opt" data-value="weekend" data-mult="1.18">
+            <div class="opt-check"></div>
+            <div class="opt-title">Weekend / Peak</div>
+            <div class="opt-sub">Fri–Sun · +18% surcharge</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Experience -->
+      <div class="mb-6">
+        <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-3">Experience Level</div>
+        <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5" data-group="experience">
+          <div class="opt" data-value="beginner" data-rate="75">
+            <div class="opt-check"></div>
+            <div class="opt-title">Beginner</div>
+            <div class="opt-sub">$75/hr base</div>
+          </div>
+          <div class="opt active" data-value="intermediate" data-rate="125">
+            <div class="opt-check"></div>
+            <div class="opt-title">Intermediate</div>
+            <div class="opt-sub">$125/hr base</div>
+          </div>
+          <div class="opt" data-value="pro" data-rate="200">
+            <div class="opt-check"></div>
+            <div class="opt-title">Pro</div>
+            <div class="opt-sub">$200/hr base</div>
+          </div>
+          <div class="opt" data-value="custom" data-rate="150">
+            <div class="opt-check"></div>
+            <div class="opt-title">Custom</div>
+            <div class="opt-sub">Set your rate</div>
+          </div>
+        </div>
+
+        <!-- Custom rate reveal -->
+        <div id="customRateWrap" class="overflow-hidden transition-all duration-300 ease-out" style="max-height: 0; opacity: 0;">
+          <div class="mt-3 p-4 rounded-xl bg-indigo-50/50 border border-indigo-200 flex items-center gap-3">
+            <div class="flex items-center gap-2 text-[11px] font-semibold text-indigo-600 uppercase tracking-wider whitespace-nowrap">
+              <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1"></path></svg>
+              Custom Hourly Rate
+            </div>
+            <div class="flex-1 flex items-center gap-2">
+              <span class="text-slate-500 mono text-sm">$</span>
+              <input type="number" id="customRate" value="150" min="0" step="5"
+                class="flex-1 bg-transparent border-0 outline-none font-bold text-slate-900 text-lg mono p-0 focus:ring-0" />
+              <span class="text-slate-500 text-xs">/ hr</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Performance Hours Slider -->
+      <div class="mb-6">
+        <div class="flex items-center justify-between mb-3">
+          <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Performance Hours</div>
+          <div class="mono text-sm font-semibold text-slate-900"><span id="perfHoursVal">4</span> <span class="text-slate-500 text-xs">hrs</span></div>
+        </div>
+        <input type="range" min="1" max="10" value="4" step="1" class="slider" id="perfHours">
+        <div class="flex justify-between text-[10px] text-slate-500 mono mt-2">
+          <span>1h</span><span>10h</span>
+        </div>
+      </div>
+
+      <!-- Prep Time -->
+      <div>
+        <div class="flex items-center justify-between mb-3">
+          <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Prep & Curation Time</div>
+          <div class="mono text-sm font-semibold text-slate-900"><span id="prepHoursVal">3</span> <span class="text-slate-500 text-xs">hrs</span></div>
+        </div>
+        <input type="range" min="1" max="10" value="3" step="1" class="slider" id="prepHours">
+        <div class="flex justify-between text-[10px] text-slate-500 mono mt-2">
+          <span>1h</span><span>10h</span>
+        </div>
+        <div class="text-[11px] text-slate-500 mt-2.5">Billed at 50% of base hourly rate · music curation, MC scripting, timeline build</div>
+      </div>
+    </div>
+
+    <!-- B. Day-Of Timeline -->
+    <div class="card p-6 md:p-8 fade-up" style="animation-delay: 0.1s">
+      <div class="flex items-center justify-between mb-6">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span class="section-num">/ 02</span>
+            <span class="section-label">Day-Of Logistics</span>
+          </div>
+          <h3 class="text-xl font-semibold text-slate-900 tracking-tight">Travel & timeline</h3>
+        </div>
+      </div>
+
+      <!-- Travel -->
+      <div class="mb-6">
+        <div class="flex items-center justify-between mb-3">
+          <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Travel Distance</div>
+          <div class="mono text-sm font-semibold text-slate-900"><span id="travelVal">15</span> <span class="text-slate-500 text-xs">mi</span></div>
+        </div>
+        <input type="range" min="0" max="100" value="15" step="5" class="slider" id="travel">
+        <div class="flex justify-between text-[10px] text-slate-500 mono mt-2">
+          <span>0 mi</span><span>100+ mi</span>
+        </div>
+        <div class="text-[11px] text-slate-500 mt-2.5">$0.85/mi after 20 miles</div>
+      </div>
+
+      <!-- Idle Hours -->
+      <div class="mb-6">
+        <div class="flex items-center justify-between mb-3">
+          <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Idle / Early Setup Hours</div>
+          <div class="mono text-sm font-semibold text-slate-900"><span id="idleVal">1</span> <span class="text-slate-500 text-xs">hrs</span></div>
+        </div>
+        <input type="range" min="0" max="5" value="1" step="1" class="slider" id="idle">
+        <div class="flex justify-between text-[10px] text-slate-500 mono mt-2">
+          <span>0h</span><span>5h</span>
+        </div>
+        <div class="text-[11px] text-slate-500 mt-2.5">Standby billed at $50/hr for early arrival, cocktail-hour idle, etc.</div>
+      </div>
+
+      <!-- Assistant Toggle -->
+      <div class="check-row" id="assistantRow">
+        <div>
+          <div class="font-semibold text-slate-900 text-[14px]">Assistant / Roadie</div>
+          <div class="text-[11.5px] text-slate-500 mt-0.5">Flat $150 helper fee for load-in & teardown</div>
+        </div>
+        <div class="toggle" id="assistantToggle"></div>
+      </div>
+    </div>
+
+    <!-- C. Equipment & Gear -->
+    <div class="card p-6 md:p-8 fade-up" style="animation-delay: 0.15s">
+      <div class="flex items-center justify-between mb-6">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span class="section-num">/ 03</span>
+            <span class="section-label">Equipment & Gear</span>
+          </div>
+          <h3 class="text-xl font-semibold text-slate-900 tracking-tight">Sound, lights, extras</h3>
+        </div>
+      </div>
+
+      <!-- Sound -->
+      <div class="mb-6">
+        <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-3">Sound System</div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5" data-group="sound">
+          <div class="opt active" data-value="small" data-price="200">
+            <div class="opt-check"></div>
+            <div class="opt-title">Small Setup</div>
+            <div class="opt-sub">Up to 75 ppl · $200</div>
+          </div>
+          <div class="opt" data-value="medium" data-price="450">
+            <div class="opt-check"></div>
+            <div class="opt-title">Medium Setup</div>
+            <div class="opt-sub">75–200 ppl · $450</div>
+          </div>
+          <div class="opt" data-value="large" data-price="850">
+            <div class="opt-check"></div>
+            <div class="opt-title">Large Venue</div>
+            <div class="opt-sub">200+ ppl · $850</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Lighting -->
+      <div class="mb-6">
+        <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-3">Lighting Package</div>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-2.5" data-group="lighting">
+          <div class="opt active" data-value="none" data-price="0">
+            <div class="opt-check"></div>
+            <div class="opt-title">No Lighting</div>
+            <div class="opt-sub">Venue handles it · $0</div>
+          </div>
+          <div class="opt" data-value="basic" data-price="225">
+            <div class="opt-check"></div>
+            <div class="opt-title">Basic Dancefloor</div>
+            <div class="opt-sub">Par lights · $225</div>
+          </div>
+          <div class="opt" data-value="premium" data-price="550">
+            <div class="opt-check"></div>
+            <div class="opt-title">Premium Intelligent</div>
+            <div class="opt-sub">Moving heads · $550</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Add-ons -->
+      <div>
+        <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-3">Add-Ons</div>
+        <div class="space-y-2.5">
+          <div class="check-row" data-addon="mics" data-price="75">
+            <div>
+              <div class="font-semibold text-slate-900 text-[14px]">Wireless Microphones</div>
+              <div class="text-[11.5px] text-slate-500 mt-0.5">Pair of UHF handhelds for toasts & MC · +$75</div>
+            </div>
+            <div class="toggle"></div>
+          </div>
+          <div class="check-row" data-addon="ceremony" data-price="200">
+            <div>
+              <div class="font-semibold text-slate-900 text-[14px]">Secondary Ceremony Setup</div>
+              <div class="text-[11.5px] text-slate-500 mt-0.5">Standalone speaker + lav mic at second location · +$200</div>
+            </div>
+            <div class="toggle"></div>
+          </div>
+          <div class="check-row" data-addon="fog" data-price="125">
+            <div>
+              <div class="font-semibold text-slate-900 text-[14px]">Fog / Haze Machine</div>
+              <div class="text-[11.5px] text-slate-500 mt-0.5">Atmospheric haze for lighting effects · +$125</div>
+            </div>
+            <div class="toggle"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- D. Advanced Settings (collapsible) -->
+    <details class="card overflow-hidden fade-up" style="animation-delay: 0.2s">
+      <summary class="p-6 md:p-8 cursor-pointer list-none flex items-center justify-between">
+        <div>
+          <div class="flex items-center gap-2 mb-1">
+            <span class="section-num">/ 04</span>
+            <span class="section-label">Advanced Settings</span>
+          </div>
+          <h3 class="text-xl font-semibold text-slate-900 tracking-tight">Adjustments & overrides</h3>
+        </div>
+        <svg class="chev w-5 h-5 text-slate-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"></path></svg>
+      </summary>
+      <div class="px-6 md:px-8 pb-6 md:pb-8 space-y-5 border-t border-slate-200 pt-6">
+        <div>
+          <label class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-2 block">Manual Discount ($)</label>
+          <input type="number" min="0" value="0" class="num-input" id="discount" placeholder="0">
+        </div>
+
+        <!-- Dynamic custom services -->
+        <div>
+          <div class="flex items-center justify-between mb-3">
+            <label class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider">Additional Services</label>
+            <span class="mono text-[10px] text-slate-500"><span id="servicesCount">0</span> active</span>
+          </div>
+          <div id="servicesList" class="space-y-2.5"></div>
+          <button id="addServiceBtn" type="button"
+            class="mt-3 w-full flex items-center justify-center gap-2 py-3 rounded-xl border border-dashed border-slate-200 hover:border-indigo-300 hover:bg-indigo-50/60 text-slate-500 hover:text-indigo-600 text-[13px] font-semibold transition-all duration-200 ease-out group">
+            <svg class="w-4 h-4 transition-transform group-hover:rotate-90 duration-300" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"></path></svg>
+            Add Custom Service
+          </button>
+          <div class="text-[11px] text-slate-500 mt-2.5">e.g. MC services, lighting upgrade, photo booth attendant, late-night extension</div>
+        </div>
+
+        <div class="space-y-2.5 pt-2">
+          <div class="check-row" id="ccRow">
+            <div>
+              <div class="font-semibold text-slate-900 text-[14px]">Credit Card Processing Fee</div>
+              <div class="text-[11.5px] text-slate-500 mt-0.5">Pass 3% processing to client</div>
+            </div>
+            <div class="toggle" id="ccToggle"></div>
+          </div>
+          <div class="check-row" id="taxRow">
+            <div>
+              <div class="font-semibold text-slate-900 text-[14px]">Local Sales Tax</div>
+              <div class="text-[11.5px] text-slate-500 mt-0.5">Apply 8% sales tax to subtotal</div>
+            </div>
+            <div class="toggle" id="taxToggle"></div>
+          </div>
+        </div>
+      </div>
+    </details>
+
+  </div>
+
+  <!-- ========== RIGHT COLUMN: STICKY QUOTE ========== -->
+  <div class="lg:col-span-2">
+    <div class="lg:sticky lg:top-24 fade-up" style="animation-delay: 0.25s">
+      <div class="card overflow-hidden">
+
+        <!-- Quote Header -->
+        <div class="p-6 md:p-7 border-b border-slate-200 relative overflow-hidden">
+          <div class="absolute -top-20 -right-20 w-60 h-60 bg-indigo-100/50 rounded-full blur-3xl pointer-events-none"></div>
+          <div class="relative">
+            <div class="flex items-center justify-between mb-1">
+              <div class="flex items-center gap-2">
+                <span class="section-num">/ 05</span>
+                <span class="section-label">Live Quote</span>
+              </div>
+              <div class="flex items-center gap-1.5">
+                <div class="live-dot"></div>
+                <span class="mono text-[10px] text-slate-500">REALTIME</span>
+              </div>
+            </div>
+            <h3 class="text-xl font-semibold text-slate-900 tracking-tight mt-2" id="quoteTitle">Client-Ready Estimate</h3>
+            <p class="text-[12.5px] text-slate-500 mt-1" id="quoteSubtitle">Itemized breakdown updates instantly</p>
+          </div>
+        </div>
+
+        <!-- Line Items -->
+        <div class="p-6 md:p-7 space-y-3" id="lineItems">
+          <!-- populated by JS -->
+        </div>
+
+        <!-- Subtotal Row -->
+        <div class="px-6 md:px-7 pb-4">
+          <div class="border-t border-dashed border-slate-200 pt-4 space-y-2" id="extras">
+            <!-- fees -->
+          </div>
+        </div>
+
+        <!-- Total -->
+        <div class="px-6 md:px-7 pb-6">
+          <div class="total-glow rounded-2xl p-5">
+            <div class="flex items-center justify-between mb-1">
+              <div class="text-[11px] font-semibold text-indigo-300 uppercase tracking-wider">Total Suggested Quote</div>
+              <div class="mono text-[10px] text-indigo-300/80">USD</div>
+            </div>
+            <div class="flex items-baseline gap-1">
+              <span class="text-2xl text-slate-400 font-light">$</span>
+              <span class="text-5xl font-bold text-white tracking-tight line-amount" id="totalAmount">0</span>
+            </div>
+            <div class="text-[11.5px] text-slate-300 mt-2 flex items-center justify-between">
+              <span class="text-slate-300">Per-hour effective rate</span>
+              <span class="mono text-white" id="effectiveRate">$0/hr</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Actions -->
+        <div class="p-6 md:p-7 pt-0 space-y-2.5">
+          <button class="btn-primary w-full" id="invoiceBtn">
+            <span class="flex items-center justify-center gap-2">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"></path></svg>
+              Generate Invoice
+            </span>
+          </button>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button class="btn-ghost" id="copyBtn">
+              <span class="flex items-center justify-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"></path></svg>
+                Copy Quote
+              </span>
+            </button>
+            <button class="btn-ghost" id="pdfBtn">
+              <span class="flex items-center justify-center gap-2">
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+                PDF Quote
+              </span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Footer -->
+        <div class="px-6 md:px-7 py-4 border-t border-slate-200 bg-slate-50/60 flex items-center justify-between">
+          <div class="text-[10.5px] text-slate-500 mono uppercase tracking-wider">Quote ID</div>
+          <div class="text-[10.5px] text-slate-500 mono" id="quoteId">DJ-0000</div>
+        </div>
+      </div>
+
+      <!-- Helper card -->
+      <div class="mt-4 px-1 text-[11.5px] text-slate-500 leading-relaxed">
+        Estimates are starting points · always factor your local market, deposit terms, and cancellation policy before sending to a client.
+      </div>
+    </div>
+  </div>
+</main>
+
+<!-- Footer strip -->
+<footer class="border-t border-slate-200 py-6">
+  <div class="max-w-7xl mx-auto px-6 lg:px-10 flex items-center justify-between text-[11px] text-slate-500">
+    <div class="mono uppercase tracking-wider">DJ Gig Rate Calculator</div>
+    <div class="hidden md:block">Built for the working artist</div>
+  </div>
+</footer>
+
+</div>
+
+<!-- ===== Invoice Modal ===== -->
+<div class="modal-overlay" id="invoiceOverlay"></div>
+<div class="modal-panel" id="invoiceModal" role="dialog" aria-labelledby="invoiceModalTitle" aria-modal="true">
+  <!-- Modal Header -->
+  <div class="px-7 pt-6 pb-4 border-b border-slate-200 flex items-start justify-between gap-4">
+    <div>
+      <div class="flex items-center gap-2 mb-1">
+        <span class="section-num">/ FORMAL</span>
+        <span class="section-label">Invoice</span>
+      </div>
+      <h3 id="invoiceModalTitle" class="text-xl font-semibold text-slate-900 tracking-tight">Finalize Formal Invoice</h3>
+      <p class="text-[12.5px] text-slate-500 mt-1">Add client details, then export a corporate-grade PDF.</p>
+    </div>
+    <button id="closeModalBtn" type="button"
+      class="flex items-center justify-center w-8 h-8 rounded-lg text-slate-500 hover:text-slate-900 hover:bg-slate-100 transition-all duration-200">
+      <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M6 18L18 6M6 6l12 12"></path></svg>
+    </button>
+  </div>
+
+  <div class="modal-body">
+    <!-- Client Info -->
+    <div class="form-section">
+      <div class="form-section-head">
+        <span class="form-section-num">01</span>
+        <span class="form-section-title">Client Information</span>
+      </div>
+      <div class="form-grid">
+        <div class="form-grid-2">
+          <div>
+            <label class="form-label">Full Name</label>
+            <input type="text" id="inv_clientName" class="form-input" placeholder="Jane Doe" autocomplete="off">
+          </div>
+          <div>
+            <label class="form-label">Company <span class="text-slate-400 font-normal normal-case tracking-normal">(optional)</span></label>
+            <input type="text" id="inv_clientCompany" class="form-input" placeholder="Acme Events Co." autocomplete="off">
+          </div>
+        </div>
+        <div>
+          <label class="form-label">Billing Address</label>
+          <textarea id="inv_clientAddress" class="form-input" rows="2" placeholder="123 Main St, Suite 200&#10;Los Angeles, CA 90012"></textarea>
+        </div>
+        <div>
+          <label class="form-label">Client Email</label>
+          <input type="email" id="inv_clientEmail" class="form-input" placeholder="jane@acme.events" autocomplete="off">
+        </div>
+      </div>
+    </div>
+
+    <!-- Invoice Meta -->
+    <div class="form-section">
+      <div class="form-section-head">
+        <span class="form-section-num">02</span>
+        <span class="form-section-title">Invoice Metadata</span>
+      </div>
+      <div class="form-grid">
+        <div class="form-grid-2">
+          <div>
+            <label class="form-label">Invoice Number</label>
+            <input type="text" id="inv_number" class="form-input" placeholder="INV-0001">
+          </div>
+          <div>
+            <label class="form-label">Date of Issue</label>
+            <input type="date" id="inv_issueDate" class="form-input">
+          </div>
+        </div>
+        <div>
+          <label class="form-label">Payment Due Date</label>
+          <input type="date" id="inv_dueDate" class="form-input">
+        </div>
+      </div>
+    </div>
+
+    <!-- Event Logistics -->
+    <div class="form-section">
+      <div class="form-section-head">
+        <span class="form-section-num">03</span>
+        <span class="form-section-title">Event Logistics</span>
+      </div>
+      <div class="form-grid">
+        <div class="form-grid-2">
+          <div>
+            <label class="form-label">Event Date</label>
+            <input type="date" id="inv_eventDate" class="form-input">
+          </div>
+          <div>
+            <label class="form-label">Performance Hours</label>
+            <input type="text" id="inv_perfWindow" class="form-input" placeholder="8:00 PM – 12:00 AM">
+          </div>
+        </div>
+        <div>
+          <label class="form-label">Venue Name</label>
+          <input type="text" id="inv_venueName" class="form-input" placeholder="The Grand Ballroom">
+        </div>
+        <div>
+          <label class="form-label">Venue Address</label>
+          <textarea id="inv_venueAddress" class="form-input" rows="2" placeholder="456 Sunset Blvd&#10;Los Angeles, CA 90028"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <!-- Financial -->
+    <div class="form-section">
+      <div class="form-section-head">
+        <span class="form-section-num">04</span>
+        <span class="form-section-title">Financial Adjustments</span>
+        <span class="form-section-sub">Reads live quote</span>
+      </div>
+      <div class="form-grid">
+        <div>
+          <label class="form-label">Deposit / Retainer Already Paid ($)</label>
+          <input type="number" id="inv_deposit" class="form-input" placeholder="0" min="0" step="50">
+        </div>
+        <div class="grid grid-cols-3 gap-2 mt-1">
+          <div class="preview-stat">
+            <span class="label">Subtotal</span>
+            <span class="value" id="inv_previewSubtotal">$0.00</span>
+          </div>
+          <div class="preview-stat accent">
+            <span class="label">Deposit</span>
+            <span class="value" id="inv_previewDeposit">−$0.00</span>
+          </div>
+          <div class="preview-stat dark">
+            <span class="label">Balance Due</span>
+            <span class="value" id="inv_previewBalance">$0.00</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Payment Terms -->
+    <div class="form-section">
+      <div class="form-section-head">
+        <span class="form-section-num">05</span>
+        <span class="form-section-title">Payment Terms & Policy</span>
+      </div>
+      <div class="form-grid">
+        <div>
+          <label class="form-label">Accepted Payment Methods & Handles</label>
+          <textarea id="inv_paymentMethods" class="form-input" rows="3" placeholder="Zelle: dj@example.com&#10;Wire/ACH: routing 123456789 acct 987654321&#10;Stripe: stripe.com/dj-handle"></textarea>
+        </div>
+        <div>
+          <label class="form-label">Late Fee Policy</label>
+          <textarea id="inv_lateFee" class="form-input" rows="2"></textarea>
+        </div>
+        <div>
+          <label class="form-label">Cancellation / Refund Policy</label>
+          <textarea id="inv_cancelPolicy" class="form-input" rows="2"></textarea>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Modal Footer -->
+  <div class="modal-footer">
+    <div class="text-[11px] text-slate-500 mono uppercase tracking-wider hidden sm:block">
+      <span class="text-slate-400">Auto-filled from</span> <span class="text-slate-700">live quote</span>
+    </div>
+    <div class="flex items-center gap-2">
+      <button id="cancelModalBtn" type="button" class="btn-ghost" style="padding: 10px 16px;">Cancel</button>
+      <button id="exportInvoiceBtn" type="button" class="btn-primary" style="padding: 10px 18px;">
+        <span class="flex items-center gap-2">
+          <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>
+          Export PDF Invoice
+        </span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- Toast -->
+<div class="toast" id="toast">
+  <svg class="w-4 h-4 text-emerald-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+  <span id="toastMsg">Copied to clipboard</span>
+</div>
+
+<script>
+// ============== STATE ==============
+const state = {
+  eventType: 'nightclub',
+  eventMult: 1.0,
+  day: 'weekday',
+  dayMult: 1.0,
+  experience: 'intermediate',
+  baseRate: 125,
+  customRate: 150,
+  perfHours: 4,
+  prepHours: 3,
+  travel: 15,
+  idle: 1,
+  assistant: false,
+  sound: 'small',
+  soundPrice: 200,
+  lighting: 'none',
+  lightingPrice: 0,
+  addons: { mics: false, ceremony: false, fog: false },
+  addonPrices: { mics: 75, ceremony: 200, fog: 125 },
+  discount: 0,
+  customServices: [], // [{ id, label, amount }]
+  djName: '',
+  cc: false,
+  tax: false,
+};
+
+const eventLabels = { wedding: 'Wedding', corporate: 'Corporate', nightclub: 'Nightclub', private: 'Private Party' };
+const dayLabels = { weekday: 'Weekday / Off-Peak', weekend: 'Weekend / Peak' };
+const expLabels = { beginner: 'Beginner', intermediate: 'Intermediate', pro: 'Pro', custom: 'Custom Rate' };
+const soundLabels = { small: 'Small Setup', medium: 'Medium Setup', large: 'Large Venue' };
+const lightLabels = { none: 'No Lighting', basic: 'Basic Dancefloor', premium: 'Premium Intelligent' };
+
+// Generate quote id
+const quoteId = 'DJ-' + Math.floor(1000 + Math.random() * 9000);
+document.getElementById('quoteId').textContent = quoteId;
+
+// ============== OPTION GROUPS ==============
+document.querySelectorAll('[data-group]').forEach(group => {
+  const name = group.dataset.group;
+  group.querySelectorAll('.opt').forEach(opt => {
+    opt.addEventListener('click', () => {
+      group.querySelectorAll('.opt').forEach(o => o.classList.remove('active'));
+      opt.classList.add('active');
+      const value = opt.dataset.value;
+      if (name === 'eventType') { state.eventType = value; state.eventMult = parseFloat(opt.dataset.mult); }
+      if (name === 'day')       { state.day = value; state.dayMult = parseFloat(opt.dataset.mult); }
+      if (name === 'experience'){
+        state.experience = value;
+        if (value === 'custom') {
+          state.baseRate = state.customRate;
+          toggleCustomRate(true);
+        } else {
+          state.baseRate = parseInt(opt.dataset.rate);
+          toggleCustomRate(false);
+        }
+      }
+      if (name === 'sound')     { state.sound = value; state.soundPrice = parseInt(opt.dataset.price); }
+      if (name === 'lighting')  { state.lighting = value; state.lightingPrice = parseInt(opt.dataset.price); }
+      recalc();
+    });
+  });
+});
+
+// Custom rate reveal
+function toggleCustomRate(show) {
+  const wrap = document.getElementById('customRateWrap');
+  if (show) {
+    wrap.style.maxHeight = '120px';
+    wrap.style.opacity = '1';
+    wrap.style.marginTop = '0';
+  } else {
+    wrap.style.maxHeight = '0';
+    wrap.style.opacity = '0';
+  }
+}
+document.getElementById('customRate').addEventListener('input', e => {
+  const v = parseFloat(e.target.value) || 0;
+  state.customRate = v;
+  if (state.experience === 'custom') state.baseRate = v;
+  recalc();
+});
+
+// DJ Name binding
+const djNameEl = document.getElementById('djName');
+djNameEl.addEventListener('input', e => {
+  state.djName = e.target.value.trim();
+  updateBrandUI();
+  recalc();
+});
+function updateBrandUI() {
+  const dot = document.getElementById('brandStatus');
+  const txt = document.getElementById('brandStatusText');
+  const title = document.getElementById('quoteTitle');
+  const sub = document.getElementById('quoteSubtitle');
+  if (state.djName) {
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-emerald-500';
+    dot.style.boxShadow = '0 0 0 3px rgba(16, 185, 129, 0.15)';
+    txt.textContent = 'Brand set';
+    title.textContent = `${state.djName} — Gig Rate Estimate`;
+    sub.textContent = 'Personalized client-ready quote';
+  } else {
+    dot.className = 'w-1.5 h-1.5 rounded-full bg-slate-300';
+    dot.style.boxShadow = 'none';
+    txt.textContent = 'No brand set';
+    title.textContent = 'Client-Ready Estimate';
+    sub.textContent = 'Itemized breakdown updates instantly';
+  }
+}
+
+// ============== SLIDERS ==============
+function bindSlider(id, valId, stateKey) {
+  const el = document.getElementById(id);
+  const val = document.getElementById(valId);
+  el.addEventListener('input', () => {
+    state[stateKey] = parseInt(el.value);
+    val.textContent = el.value;
+    updateSliderFill(el);
+    recalc();
+  });
+  updateSliderFill(el);
+}
+function updateSliderFill(el) {
+  const pct = ((el.value - el.min) / (el.max - el.min)) * 100;
+  el.style.background = `linear-gradient(to right, var(--accent) 0%, var(--accent) ${pct}%, #e5e7eb ${pct}%, #e5e7eb 100%)`;
+}
+bindSlider('perfHours', 'perfHoursVal', 'perfHours');
+bindSlider('prepHours', 'prepHoursVal', 'prepHours');
+bindSlider('travel', 'travelVal', 'travel');
+bindSlider('idle', 'idleVal', 'idle');
+
+// ============== TOGGLES ==============
+document.getElementById('assistantRow').addEventListener('click', () => {
+  state.assistant = !state.assistant;
+  document.getElementById('assistantToggle').classList.toggle('on', state.assistant);
+  document.getElementById('assistantRow').classList.toggle('on', state.assistant);
+  recalc();
+});
+document.getElementById('ccRow').addEventListener('click', () => {
+  state.cc = !state.cc;
+  document.getElementById('ccToggle').classList.toggle('on', state.cc);
+  document.getElementById('ccRow').classList.toggle('on', state.cc);
+  recalc();
+});
+document.getElementById('taxRow').addEventListener('click', () => {
+  state.tax = !state.tax;
+  document.getElementById('taxToggle').classList.toggle('on', state.tax);
+  document.getElementById('taxRow').classList.toggle('on', state.tax);
+  recalc();
+});
+
+// Addon toggles
+document.querySelectorAll('[data-addon]').forEach(row => {
+  row.addEventListener('click', () => {
+    const key = row.dataset.addon;
+    state.addons[key] = !state.addons[key];
+    row.querySelector('.toggle').classList.toggle('on', state.addons[key]);
+    row.classList.toggle('on', state.addons[key]);
+    recalc();
+  });
+});
+
+// Advanced inputs
+document.getElementById('discount').addEventListener('input', e => { state.discount = parseFloat(e.target.value) || 0; recalc(); });
+
+// ============== DYNAMIC CUSTOM SERVICES ==============
+const servicesList = document.getElementById('servicesList');
+const addServiceBtn = document.getElementById('addServiceBtn');
+let serviceIdCounter = 0;
+
+function renderServices() {
+  servicesList.innerHTML = '';
+  state.customServices.forEach(svc => {
+    const row = document.createElement('div');
+    row.className = 'group relative bg-white border border-slate-200 rounded-xl p-3 transition-all duration-200 ease-out hover:border-slate-300 focus-within:border-indigo-300 focus-within:bg-indigo-50/40';
+    row.innerHTML = `
+      <div class="flex items-center gap-3">
+        <div class="flex items-center justify-center w-7 h-7 rounded-md bg-slate-50 border border-slate-200 shrink-0">
+          <svg class="w-3 h-3 text-indigo-600" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M13 10V3L4 14h7v7l9-11h-7z"></path></svg>
+        </div>
+        <input type="text" data-field="label" value="${escapeHtml(svc.label)}" placeholder="Service description (e.g. MC Services)"
+          class="flex-1 bg-transparent border-0 outline-none text-slate-900 text-[13.5px] font-semibold placeholder:text-slate-400 p-0 min-w-0" />
+        <div class="flex items-center gap-1 shrink-0">
+          <span class="text-slate-500 mono text-sm">$</span>
+          <input type="number" data-field="amount" value="${svc.amount}" min="0" step="5" placeholder="0"
+            class="w-20 bg-transparent border-0 outline-none font-bold text-slate-900 text-sm mono text-right p-0" />
+        </div>
+        <button type="button" data-action="remove"
+          class="flex items-center justify-center w-7 h-7 rounded-md text-slate-400 hover:text-red-500 hover:bg-red-50 transition-all duration-200 shrink-0">
+          <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M1 7h22M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3"></path></svg>
+        </button>
+      </div>
+    `;
+    row.querySelector('[data-field="label"]').addEventListener('input', e => {
+      svc.label = e.target.value;
+      recalc();
+    });
+    row.querySelector('[data-field="amount"]').addEventListener('input', e => {
+      svc.amount = parseFloat(e.target.value) || 0;
+      recalc();
+    });
+    row.querySelector('[data-action="remove"]').addEventListener('click', () => {
+      state.customServices = state.customServices.filter(s => s.id !== svc.id);
+      renderServices();
+      recalc();
+    });
+    servicesList.appendChild(row);
+  });
+  document.getElementById('servicesCount').textContent = state.customServices.length;
+}
+
+function escapeHtml(str) {
+  return String(str).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+addServiceBtn.addEventListener('click', () => {
+  state.customServices.push({ id: ++serviceIdCounter, label: '', amount: 0 });
+  renderServices();
+  // focus newly added label
+  setTimeout(() => {
+    const inputs = servicesList.querySelectorAll('[data-field="label"]');
+    if (inputs.length) inputs[inputs.length - 1].focus();
+  }, 0);
+  recalc();
+});
+
+// ============== CALC ==============
+function calculate() {
+  const perfBase = state.baseRate * state.perfHours;
+  const perfWithMults = perfBase * state.eventMult * state.dayMult;
+  const prepFee = state.baseRate * 0.5 * state.prepHours;
+  const performanceFee = perfWithMults; // performance only (no longer bundled)
+
+  const soundFee = state.soundPrice;
+  const lightingFee = state.lightingPrice;
+
+  const addonTotal = Object.entries(state.addons).reduce((sum, [k, v]) => sum + (v ? state.addonPrices[k] : 0), 0);
+
+  const travelFee = state.travel > 20 ? (state.travel - 20) * 0.85 : 0;
+  const idleFee = state.idle * 50;
+  const assistantFee = state.assistant ? 150 : 0;
+  const logistics = travelFee + idleFee + assistantFee;
+
+  const customServicesTotal = state.customServices.reduce((sum, s) => sum + (s.amount || 0), 0);
+  const discount = state.discount;
+
+  const subtotal = performanceFee + prepFee + soundFee + lightingFee + addonTotal + logistics + customServicesTotal - discount;
+
+  const tax = state.tax ? subtotal * 0.08 : 0;
+  const cc = state.cc ? (subtotal + tax) * 0.03 : 0;
+  const total = subtotal + tax + cc;
+
+  return {
+    performanceFee, perfBase, perfWithMults, prepFee,
+    soundFee, lightingFee, addonTotal,
+    travelFee, idleFee, assistantFee, logistics,
+    customServicesTotal, discount, subtotal, tax, cc, total
+  };
+}
+
+// ============== RENDER ==============
+function fmt(n) {
+  return n.toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
+}
+function fmt2(n) {
+  return n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+}
+
+function recalc() {
+  const c = calculate();
+  const li = document.getElementById('lineItems');
+  const extras = document.getElementById('extras');
+
+  // Line items — Performance and Prep as separate lines
+  let lines = '';
+  const rateLabel = state.experience === 'custom' ? `Custom $${state.baseRate}/hr` : `${expLabels[state.experience]} · $${state.baseRate}/hr`;
+  const multNote = (state.eventMult > 1 || state.dayMult > 1)
+    ? ` · ${eventLabels[state.eventType]}${state.dayMult > 1 ? ' + Weekend' : ''}`
+    : '';
+  lines += lineRow('Performance Fee', `${state.perfHours}h × ${rateLabel}${multNote}`, c.performanceFee);
+  if (c.prepFee > 0) lines += lineRow('Prep & Curation Fee', `${state.prepHours}h × $${state.baseRate * 0.5}/hr · music curation, timeline`, c.prepFee);
+  lines += lineRow('Sound & Audio Rental', soundLabels[state.sound], c.soundFee);
+  if (c.lightingFee > 0) lines += lineRow('Lighting & Atmosphere', lightLabels[state.lighting], c.lightingFee);
+  if (c.addonTotal > 0) {
+    const activeAddons = Object.entries(state.addons).filter(([k,v]) => v).map(([k]) => {
+      return { mics: 'Wireless Mics', ceremony: 'Ceremony Setup', fog: 'Fog/Haze' }[k];
+    }).join(' · ');
+    lines += lineRow('Add-Ons', activeAddons, c.addonTotal);
+  }
+  if (c.logistics > 0) {
+    const parts = [];
+    if (c.travelFee > 0) parts.push(`Travel (${state.travel - 20}mi)`);
+    if (c.idleFee > 0) parts.push(`${state.idle}h standby`);
+    if (c.assistantFee > 0) parts.push('Assistant');
+    lines += lineRow('Logistics & Standby', parts.join(' · '), c.logistics);
+  }
+  // Loop custom services
+  state.customServices.forEach(svc => {
+    if (svc.amount > 0) {
+      lines += lineRow(svc.label || 'Additional Service', 'Custom line item', svc.amount);
+    }
+  });
+  if (c.discount > 0) lines += lineRow('Discount', 'Manual adjustment', -c.discount, true);
+
+  li.innerHTML = lines;
+
+  // Extras
+  let ex = '';
+  ex += `<div class="flex items-center justify-between text-[12.5px]">
+    <span class="text-slate-500">Subtotal</span>
+    <span class="text-slate-800 mono line-amount">$${fmt2(c.subtotal)}</span>
+  </div>`;
+  if (c.tax > 0) {
+    ex += `<div class="flex items-center justify-between text-[12.5px]">
+      <span class="text-slate-500">Sales Tax (8%)</span>
+      <span class="text-slate-700 mono line-amount">$${fmt2(c.tax)}</span>
+    </div>`;
+  }
+  if (c.cc > 0) {
+    ex += `<div class="flex items-center justify-between text-[12.5px]">
+      <span class="text-slate-500">CC Processing (3%)</span>
+      <span class="text-slate-700 mono line-amount">$${fmt2(c.cc)}</span>
+    </div>`;
+  }
+  extras.innerHTML = ex;
+
+  // Total
+  const totalEl = document.getElementById('totalAmount');
+  totalEl.textContent = fmt(c.total);
+  totalEl.classList.remove('ticking');
+  void totalEl.offsetWidth;
+  totalEl.classList.add('ticking');
+
+  // Effective rate
+  const effRate = state.perfHours > 0 ? c.total / state.perfHours : 0;
+  document.getElementById('effectiveRate').textContent = `$${fmt(effRate)}/hr`;
+
+  // Sync open invoice modal preview if visible
+  const m = document.getElementById('invoiceModal');
+  if (m && m.classList.contains('show')) {
+    const bal = Math.max(c.total - (parseFloat(document.getElementById('inv_deposit').value) || 0), 0);
+    const subEl = document.getElementById('inv_previewSubtotal');
+    const depEl = document.getElementById('inv_previewDeposit');
+    const balEl = document.getElementById('inv_previewBalance');
+    if (subEl) subEl.textContent = `$${fmt2(c.total)}`;
+    if (depEl) depEl.textContent = `−$${fmt2(parseFloat(document.getElementById('inv_deposit').value) || 0)}`;
+    if (balEl) balEl.textContent = `$${fmt2(bal)}`;
+  }
+}
+
+function lineRow(label, sub, amount, isDiscount = false) {
+  const cls = isDiscount ? 'text-emerald-600' : 'text-slate-900';
+  const prefix = isDiscount ? '−$' : '$';
+  return `
+    <div class="line-item flex items-start justify-between gap-4">
+      <div class="flex-1 min-w-0">
+        <div class="text-[13.5px] font-semibold text-slate-900">${label}</div>
+        <div class="text-[11.5px] text-slate-500 mt-0.5 truncate">${sub}</div>
+      </div>
+      <div class="${cls} mono text-[13.5px] font-semibold line-amount whitespace-nowrap">${prefix}${fmt2(Math.abs(amount))}</div>
+    </div>
+  `;
+}
+
+// ============== ACTIONS ==============
+function buildTextQuote() {
+  const c = calculate();
+  const date = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  const header = state.djName ? `${state.djName.toUpperCase()} — GIG RATE ESTIMATE` : `DJ GIG QUOTE`;
+  let txt = `${header}\n`;
+  txt += `Quote ID: ${quoteId}\n`;
+  txt += `Date: ${date}\n`;
+  txt += `${'─'.repeat(44)}\n\n`;
+  txt += `EVENT DETAILS\n`;
+  txt += `  Event Type:        ${eventLabels[state.eventType]}\n`;
+  txt += `  Day:               ${dayLabels[state.day]}\n`;
+  txt += `  Experience Level:  ${expLabels[state.experience]} ($${state.baseRate}/hr)\n`;
+  txt += `  Performance Time:  ${state.perfHours} hours\n`;
+  txt += `  Prep/Curation:     ${state.prepHours} hours\n\n`;
+
+  txt += `ITEMIZED BREAKDOWN\n`;
+  txt += `  Performance Fee              $${fmt2(c.performanceFee)}\n`;
+  if (c.prepFee > 0) txt += `  Prep & Curation Fee          $${fmt2(c.prepFee)}\n`;
+  txt += `  Sound & Audio Rental         $${fmt2(c.soundFee)}\n`;
+  if (c.lightingFee > 0) txt += `  Lighting & Atmosphere        $${fmt2(c.lightingFee)}\n`;
+  if (c.addonTotal > 0) txt += `  Add-Ons                      $${fmt2(c.addonTotal)}\n`;
+  if (c.logistics > 0) txt += `  Logistics & Standby Fees     $${fmt2(c.logistics)}\n`;
+  // Loop custom services
+  state.customServices.forEach(svc => {
+    if (svc.amount > 0) {
+      const label = (svc.label || 'Additional Service').slice(0, 28);
+      txt += `  ${label.padEnd(28)} $${fmt2(svc.amount)}\n`;
+    }
+  });
+  if (c.discount > 0) txt += `  Discount                    −$${fmt2(c.discount)}\n`;
+  txt += `  ${'─'.repeat(42)}\n`;
+  txt += `  Subtotal                     $${fmt2(c.subtotal)}\n`;
+  if (c.tax > 0) txt += `  Sales Tax (8%)               $${fmt2(c.tax)}\n`;
+  if (c.cc > 0) txt += `  CC Processing (3%)           $${fmt2(c.cc)}\n`;
+  txt += `\n  TOTAL QUOTE:                 $${fmt2(c.total)} USD\n\n`;
+  txt += `${'─'.repeat(44)}\n`;
+  txt += `Quote valid for 14 days. 50% deposit required to reserve date.\n`;
+  if (state.djName) txt += `\nProvided by ${state.djName}.\n`;
+  return txt;
+}
+
+function showToast(msg) {
+  const t = document.getElementById('toast');
+  document.getElementById('toastMsg').textContent = msg;
+  t.classList.add('show');
+  setTimeout(() => t.classList.remove('show'), 2400);
+}
+
+document.getElementById('copyBtn').addEventListener('click', async () => {
+  try {
+    await navigator.clipboard.writeText(buildTextQuote());
+    showToast('Quote copied to clipboard');
+  } catch (e) {
+    showToast('Copy failed — try again');
+  }
+});
+
+document.getElementById('pdfBtn').addEventListener('click', () => {
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'pt', format: 'letter' });
+  const c = calculate();
+  const date = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+  const time = new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' });
+
+  // Clean white background — no fill needed (default)
+
+  // Slim charcoal accent block top-left
+  doc.setFillColor(17, 24, 39); // slate-900
+  doc.rect(50, 50, 28, 28, 'F');
+  doc.setFillColor(79, 70, 229); // indigo-600
+  doc.rect(78, 50, 6, 28, 'F');
+
+  // DJ Brand Name (large) or fallback — dark text on white
+  doc.setTextColor(17, 24, 39);
+  doc.setFont('helvetica', 'bold');
+  if (state.djName) {
+    doc.setFontSize(22);
+    doc.text(state.djName, 100, 70);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(79, 70, 229); // indigo-600 accent
+    doc.text('GIG RATE ESTIMATE', 100, 84);
+  } else {
+    doc.setFontSize(20);
+    doc.text('Gig Rate Quote', 100, 72);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(79, 70, 229);
+    doc.text('DJ GIG RATE CALCULATOR', 100, 84);
+  }
+
+  // Meta info (right-aligned, top-right)
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(107, 114, 128); // slate-500
+  doc.text(`Quote ID`, 562, 60, { align: 'right' });
+  doc.setTextColor(17, 24, 39);
+  doc.setFont('helvetica', 'bold');
+  doc.text(quoteId, 562, 73, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(107, 114, 128);
+  doc.setFontSize(8);
+  doc.text(`Issued ${date}`, 562, 86, { align: 'right' });
+
+  // Subtle divider under header
+  doc.setDrawColor(229, 231, 235); // slate-200
+  doc.setLineWidth(0.5);
+  doc.line(50, 110, 562, 110);
+
+  let y = 145;
+
+  // EVENT DETAILS
+  doc.setTextColor(17, 24, 39);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text('EVENT DETAILS', 50, y);
+  doc.setDrawColor(79, 70, 229);
+  doc.setLineWidth(1.5);
+  doc.line(50, y + 4, 70, y + 4);
+  y += 22;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  const details = [
+    ['Event Type', eventLabels[state.eventType]],
+    ['Day & Season', dayLabels[state.day]],
+    ['Experience Level', `${expLabels[state.experience]} ($${state.baseRate}/hr)`],
+    ['Performance Hours', `${state.perfHours} hours`],
+    ['Prep & Curation', `${state.prepHours} hours`],
+    ['Sound System', soundLabels[state.sound]],
+    ['Lighting', lightLabels[state.lighting]],
+  ];
+  details.forEach(([k, v]) => {
+    doc.setTextColor(107, 114, 128); // slate-500
+    doc.text(k, 50, y);
+    doc.setTextColor(31, 41, 55); // slate-800
+    doc.setFont('helvetica', 'bold');
+    doc.text(v, 200, y);
+    doc.setFont('helvetica', 'normal');
+    y += 16;
+  });
+
+  y += 18;
+
+  // ITEMIZED BREAKDOWN
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(17, 24, 39);
+  doc.text('ITEMIZED BREAKDOWN', 50, y);
+  doc.setDrawColor(79, 70, 229);
+  doc.setLineWidth(1.5);
+  doc.line(50, y + 4, 70, y + 4);
+  y += 22;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+
+  // Build line items array — Performance and Prep are separate
+  const lineItems = [
+    ['Performance Fee', c.performanceFee],
+  ];
+  if (c.prepFee > 0) lineItems.push(['Prep & Curation Fee', c.prepFee]);
+  lineItems.push(['Sound & Audio Rental', c.soundFee]);
+  if (c.lightingFee > 0) lineItems.push(['Lighting & Atmosphere', c.lightingFee]);
+  if (c.addonTotal > 0) lineItems.push(['Add-Ons', c.addonTotal]);
+  if (c.logistics > 0) lineItems.push(['Logistics & Standby', c.logistics]);
+  // Loop dynamic custom services
+  state.customServices.forEach(svc => {
+    if (svc.amount > 0) {
+      lineItems.push([svc.label || 'Additional Service', svc.amount]);
+    }
+  });
+  if (c.discount > 0) lineItems.push(['Discount', -c.discount]);
+
+  lineItems.forEach(([label, amt], i) => {
+    if (y > 680) {
+      doc.addPage();
+      y = 60;
+    }
+    // Zebra row background for legibility (very subtle)
+    if (i % 2 === 0) {
+      doc.setFillColor(249, 250, 251); // slate-50
+      doc.rect(45, y - 11, 522, 18, 'F');
+    }
+    doc.setTextColor(55, 65, 81); // slate-700
+    const truncated = label.length > 55 ? label.slice(0, 52) + '...' : label;
+    doc.text(truncated, 50, y);
+    if (amt < 0) {
+      doc.setTextColor(16, 185, 129); // emerald-500 for discounts
+    } else {
+      doc.setTextColor(17, 24, 39); // slate-900
+    }
+    doc.setFont('helvetica', 'bold');
+    const prefix = amt < 0 ? '-$' : '$';
+    doc.text(`${prefix}${fmt2(Math.abs(amt))}`, 562, y, { align: 'right' });
+    doc.setFont('helvetica', 'normal');
+    y += 18;
+  });
+
+  y += 8;
+  doc.setDrawColor(229, 231, 235);
+  doc.setLineWidth(0.5);
+  doc.line(50, y, 562, y);
+  y += 18;
+
+  // Subtotal / tax / cc
+  doc.setTextColor(107, 114, 128);
+  doc.text('Subtotal', 50, y);
+  doc.setTextColor(31, 41, 55);
+  doc.text(`$${fmt2(c.subtotal)}`, 562, y, { align: 'right' });
+  y += 16;
+
+  if (c.tax > 0) {
+    doc.setTextColor(107, 114, 128);
+    doc.text('Sales Tax (8%)', 50, y);
+    doc.setTextColor(31, 41, 55);
+    doc.text(`$${fmt2(c.tax)}`, 562, y, { align: 'right' });
+    y += 16;
+  }
+  if (c.cc > 0) {
+    doc.setTextColor(107, 114, 128);
+    doc.text('CC Processing (3%)', 50, y);
+    doc.setTextColor(31, 41, 55);
+    doc.text(`$${fmt2(c.cc)}`, 562, y, { align: 'right' });
+    y += 16;
+  }
+
+  // TOTAL block — charcoal/slate fill instead of dark
+  y += 18;
+  doc.setFillColor(17, 24, 39); // slate-900
+  doc.roundedRect(40, y - 14, 532, 58, 6, 6, 'F');
+  // indigo side rail
+  doc.setFillColor(79, 70, 229);
+  doc.rect(40, y - 14, 4, 58, 'F');
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(165, 180, 252); // indigo-300
+  doc.text('TOTAL QUOTE (USD)', 60, y + 4);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(24);
+  doc.setTextColor(255, 255, 255);
+  doc.text(`$${fmt2(c.total)}`, 562, y + 22, { align: 'right' });
+
+  y += 75;
+
+  // Terms (light gray subtle)
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(156, 163, 175); // slate-400
+  doc.text('Quote valid for 14 days from issue date. 50% non-refundable deposit required to secure booking.', 50, y);
+  doc.text('Final payment due 7 days prior to event. Cancellation policy applies per signed contract.', 50, y + 11);
+  if (state.djName) {
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(79, 70, 229);
+    doc.text(`Estimate provided by ${state.djName}`, 50, y + 30);
+  }
+
+  // Footer — light gray strip with subtle text
+  doc.setDrawColor(229, 231, 235);
+  doc.setLineWidth(0.5);
+  doc.line(50, 760, 562, 760);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(156, 163, 175);
+  const footerLeft = state.djName ? `${state.djName} · ${quoteId}` : `DJ Gig Rate Calculator · ${quoteId}`;
+  doc.text(footerLeft, 50, 776);
+  doc.text(`Generated ${date} ${time}`, 562, 776, { align: 'right' });
+
+  const fileName = state.djName
+    ? `${state.djName.replace(/[^a-z0-9]/gi, '_')}-${quoteId}-Quote.pdf`
+    : `${quoteId}-DJ-Quote.pdf`;
+  doc.save(fileName);
+  showToast('PDF downloaded');
+});
+
+// ============== INVOICE MODAL ==============
+const invoiceState = {
+  clientName: '',
+  clientCompany: '',
+  clientAddress: '',
+  clientEmail: '',
+  number: '',
+  issueDate: '',
+  dueDate: '',
+  eventDate: '',
+  perfWindow: '',
+  venueName: '',
+  venueAddress: '',
+  deposit: 0,
+  paymentMethods: '',
+  lateFee: 'Invoices unpaid 7 days past the due date incur a 5% late fee, compounding monthly.',
+  cancelPolicy: 'Bookings cancelled within 30 days of the event forfeit the deposit. Cancellations within 7 days are billed at 100% of the total.'
+};
+
+const overlay = document.getElementById('invoiceOverlay');
+const modal = document.getElementById('invoiceModal');
+
+function todayISO() { return new Date().toISOString().slice(0, 10); }
+function addDaysISO(days) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+function nextInvoiceNumber() {
+  // Persist a small counter in memory only (artifacts can't use localStorage)
+  if (!window.__invCounter) window.__invCounter = 1;
+  return 'INV-' + String(window.__invCounter++).padStart(4, '0');
+}
+
+function applyInvoiceDefaults() {
+  // Only fill defaults for empty values so the user's edits persist between opens
+  if (!document.getElementById('inv_number').value) {
+    document.getElementById('inv_number').value = nextInvoiceNumber();
+  }
+  if (!document.getElementById('inv_issueDate').value) {
+    document.getElementById('inv_issueDate').value = todayISO();
+  }
+  if (!document.getElementById('inv_dueDate').value) {
+    document.getElementById('inv_dueDate').value = addDaysISO(14);
+  }
+  if (!document.getElementById('inv_lateFee').value) {
+    document.getElementById('inv_lateFee').value = invoiceState.lateFee;
+  }
+  if (!document.getElementById('inv_cancelPolicy').value) {
+    document.getElementById('inv_cancelPolicy').value = invoiceState.cancelPolicy;
+  }
+}
+
+function readInvoiceForm() {
+  invoiceState.clientName    = document.getElementById('inv_clientName').value.trim();
+  invoiceState.clientCompany = document.getElementById('inv_clientCompany').value.trim();
+  invoiceState.clientAddress = document.getElementById('inv_clientAddress').value.trim();
+  invoiceState.clientEmail   = document.getElementById('inv_clientEmail').value.trim();
+  invoiceState.number        = document.getElementById('inv_number').value.trim() || nextInvoiceNumber();
+  invoiceState.issueDate     = document.getElementById('inv_issueDate').value || todayISO();
+  invoiceState.dueDate       = document.getElementById('inv_dueDate').value || addDaysISO(14);
+  invoiceState.eventDate     = document.getElementById('inv_eventDate').value;
+  invoiceState.perfWindow    = document.getElementById('inv_perfWindow').value.trim();
+  invoiceState.venueName     = document.getElementById('inv_venueName').value.trim();
+  invoiceState.venueAddress  = document.getElementById('inv_venueAddress').value.trim();
+  invoiceState.deposit       = parseFloat(document.getElementById('inv_deposit').value) || 0;
+  invoiceState.paymentMethods= document.getElementById('inv_paymentMethods').value.trim();
+  invoiceState.lateFee       = document.getElementById('inv_lateFee').value.trim();
+  invoiceState.cancelPolicy  = document.getElementById('inv_cancelPolicy').value.trim();
+}
+
+function refreshInvoicePreview() {
+  readInvoiceForm();
+  const c = calculate();
+  const balance = Math.max(c.total - invoiceState.deposit, 0);
+  document.getElementById('inv_previewSubtotal').textContent = `$${fmt2(c.total)}`;
+  document.getElementById('inv_previewDeposit').textContent  = `−$${fmt2(invoiceState.deposit)}`;
+  document.getElementById('inv_previewBalance').textContent  = `$${fmt2(balance)}`;
+}
+
+function openInvoiceModal() {
+  applyInvoiceDefaults();
+  refreshInvoicePreview();
+  overlay.classList.add('show');
+  modal.classList.add('show');
+  document.body.style.overflow = 'hidden';
+  // Focus first empty field
+  setTimeout(() => {
+    const fields = ['inv_clientName', 'inv_clientCompany', 'inv_clientAddress'];
+    for (const id of fields) {
+      const el = document.getElementById(id);
+      if (!el.value) { el.focus(); break; }
+    }
+  }, 200);
+}
+function closeInvoiceModal() {
+  overlay.classList.remove('show');
+  modal.classList.remove('show');
+  document.body.style.overflow = '';
+}
+
+document.getElementById('invoiceBtn').addEventListener('click', openInvoiceModal);
+document.getElementById('closeModalBtn').addEventListener('click', closeInvoiceModal);
+document.getElementById('cancelModalBtn').addEventListener('click', closeInvoiceModal);
+overlay.addEventListener('click', closeInvoiceModal);
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape' && modal.classList.contains('show')) closeInvoiceModal();
+});
+
+// Live refresh the balance preview as user types in deposit / opens modal
+['inv_deposit'].forEach(id => {
+  document.getElementById(id).addEventListener('input', refreshInvoicePreview);
+});
+
+// ============== INVOICE PDF EXPORT ==============
+function formatPrettyDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso + 'T00:00:00');
+  if (isNaN(d)) return iso;
+  return d.toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+}
+
+document.getElementById('exportInvoiceBtn').addEventListener('click', () => {
+  readInvoiceForm();
+  const c = calculate();
+  const balance = Math.max(c.total - invoiceState.deposit, 0);
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'pt', format: 'letter' });
+
+  // Page-break helper
+  const PAGE_W = 612, PAGE_H = 792;
+  const MARGIN_X = 50;
+  const BOTTOM_LIMIT = 740;
+  function ensureSpace(needed, y) {
+    if (y + needed > BOTTOM_LIMIT) {
+      doc.addPage();
+      return 60;
+    }
+    return y;
+  }
+
+  // ============ HEADER ============
+  // Charcoal mark + indigo accent
+  doc.setFillColor(17, 24, 39);
+  doc.rect(MARGIN_X, 50, 28, 28, 'F');
+  doc.setFillColor(79, 70, 229);
+  doc.rect(MARGIN_X + 28, 50, 6, 28, 'F');
+
+  // DJ brand name
+  doc.setTextColor(17, 24, 39);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(22);
+  const headerName = state.djName || 'DJ Services';
+  doc.text(headerName, MARGIN_X + 50, 70);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(79, 70, 229);
+  doc.text('FORMAL INVOICE', MARGIN_X + 50, 84);
+
+  // Top-right meta block
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(28);
+  doc.setTextColor(17, 24, 39);
+  doc.text('INVOICE', 562, 68, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(107, 114, 128);
+  doc.text(invoiceState.number, 562, 84, { align: 'right' });
+
+  // Header bottom divider
+  doc.setDrawColor(229, 231, 235);
+  doc.setLineWidth(0.5);
+  doc.line(MARGIN_X, 105, 562, 105);
+
+  // ============ FROM / BILL TO COLUMNS ============
+  let y = 130;
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(79, 70, 229);
+  doc.text('FROM', MARGIN_X, y);
+  doc.text('BILL TO', 320, y);
+
+  y += 14;
+  doc.setFontSize(11);
+  doc.setTextColor(17, 24, 39);
+  doc.text(headerName, MARGIN_X, y);
+  doc.text(invoiceState.clientCompany || invoiceState.clientName || '—', 320, y);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(75, 85, 99);
+
+  // FROM contact lines
+  let yLeft = y + 14;
+  doc.text('DJ Services Provider', MARGIN_X, yLeft); yLeft += 12;
+
+  // BILL TO contact lines (multiline address)
+  let yRight = y + 14;
+  if (invoiceState.clientCompany && invoiceState.clientName) {
+    doc.text(invoiceState.clientName, 320, yRight); yRight += 12;
+  }
+  if (invoiceState.clientAddress) {
+    const addressLines = doc.splitTextToSize(invoiceState.clientAddress, 230);
+    addressLines.forEach(line => { doc.text(line, 320, yRight); yRight += 12; });
+  }
+  if (invoiceState.clientEmail) { doc.text(invoiceState.clientEmail, 320, yRight); yRight += 12; }
+
+  y = Math.max(yLeft, yRight) + 8;
+
+  // ============ INVOICE META BLOCK ============
+  y = ensureSpace(70, y);
+  doc.setFillColor(249, 250, 251);
+  doc.setDrawColor(229, 231, 235);
+  doc.roundedRect(MARGIN_X, y, 512, 60, 8, 8, 'FD');
+
+  const metaCols = [
+    { label: 'INVOICE #',  value: invoiceState.number },
+    { label: 'ISSUE DATE', value: formatPrettyDate(invoiceState.issueDate) },
+    { label: 'DUE DATE',   value: formatPrettyDate(invoiceState.dueDate) }
+  ];
+  const colW = 512 / 3;
+  metaCols.forEach((m, i) => {
+    const cx = MARGIN_X + (i * colW) + 18;
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(8);
+    doc.setTextColor(107, 114, 128);
+    doc.text(m.label, cx, y + 22);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.setTextColor(17, 24, 39);
+    doc.text(m.value, cx, y + 40);
+    // Subtle column divider
+    if (i < metaCols.length - 1) {
+      doc.setDrawColor(229, 231, 235);
+      doc.line(MARGIN_X + ((i + 1) * colW), y + 12, MARGIN_X + ((i + 1) * colW), y + 48);
+    }
+  });
+  y += 78;
+
+  // ============ EVENT LOGISTICS ============
+  y = ensureSpace(110, y);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(17, 24, 39);
+  doc.text('EVENT LOGISTICS', MARGIN_X, y);
+  doc.setDrawColor(79, 70, 229);
+  doc.setLineWidth(1.5);
+  doc.line(MARGIN_X, y + 4, MARGIN_X + 20, y + 4);
+  y += 22;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  const logistics = [
+    ['Event Date', formatPrettyDate(invoiceState.eventDate)],
+    ['Performance', invoiceState.perfWindow || `${state.perfHours} hours`],
+    ['Venue', invoiceState.venueName || '—'],
+  ];
+  logistics.forEach(([k, v]) => {
+    y = ensureSpace(18, y);
+    doc.setTextColor(107, 114, 128);
+    doc.text(k, MARGIN_X, y);
+    doc.setTextColor(31, 41, 55);
+    doc.setFont('helvetica', 'bold');
+    doc.text(v, MARGIN_X + 110, y);
+    doc.setFont('helvetica', 'normal');
+    y += 16;
+  });
+  if (invoiceState.venueAddress) {
+    y = ensureSpace(40, y);
+    doc.setTextColor(107, 114, 128);
+    doc.text('Address', MARGIN_X, y);
+    doc.setTextColor(31, 41, 55);
+    const addrLines = doc.splitTextToSize(invoiceState.venueAddress, 400);
+    addrLines.forEach((line, idx) => {
+      doc.text(line, MARGIN_X + 110, y);
+      y += 14;
+      if (idx < addrLines.length - 1) y = ensureSpace(14, y);
+    });
+    y += 2;
+  }
+  y += 12;
+
+  // ============ ITEMIZED BREAKDOWN ============
+  y = ensureSpace(50, y);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.setTextColor(17, 24, 39);
+  doc.text('ITEMIZED BREAKDOWN', MARGIN_X, y);
+  doc.setDrawColor(79, 70, 229);
+  doc.setLineWidth(1.5);
+  doc.line(MARGIN_X, y + 4, MARGIN_X + 20, y + 4);
+  y += 18;
+
+  // Table header row
+  doc.setFillColor(17, 24, 39);
+  doc.rect(MARGIN_X, y, 512, 22, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(255, 255, 255);
+  doc.text('DESCRIPTION', MARGIN_X + 14, y + 14);
+  doc.text('AMOUNT', 552, y + 14, { align: 'right' });
+  y += 22;
+
+  // Build line items including taxes/fees as separate rows for the invoice
+  const items = [];
+  items.push(['Performance Fee', `${state.perfHours}h · ${eventLabels[state.eventType]} · ${dayLabels[state.day]}`, c.performanceFee]);
+  if (c.prepFee > 0) items.push(['Prep & Curation Fee', `${state.prepHours}h music curation & timeline build`, c.prepFee]);
+  items.push(['Sound & Audio Rental', soundLabels[state.sound], c.soundFee]);
+  if (c.lightingFee > 0) items.push(['Lighting & Atmosphere', lightLabels[state.lighting], c.lightingFee]);
+  if (c.addonTotal > 0) {
+    const list = Object.entries(state.addons).filter(([k,v]) => v).map(([k]) => ({mics:'Wireless Mics', ceremony:'Ceremony Setup', fog:'Fog/Haze'}[k])).join(', ');
+    items.push(['Add-Ons', list, c.addonTotal]);
+  }
+  if (c.logistics > 0) {
+    const parts = [];
+    if (c.travelFee > 0) parts.push(`Travel ${state.travel - 20}mi past 20mi free zone`);
+    if (c.idleFee > 0) parts.push(`${state.idle}h standby`);
+    if (c.assistantFee > 0) parts.push('Assistant / roadie');
+    items.push(['Logistics & Standby', parts.join(' · '), c.logistics]);
+  }
+  state.customServices.forEach(svc => {
+    if (svc.amount > 0) items.push([svc.label || 'Additional Service', 'Additional service', svc.amount]);
+  });
+  if (c.discount > 0) items.push(['Discount', 'Manual adjustment', -c.discount]);
+  if (c.tax > 0) items.push(['Sales Tax (8%)', 'Applied to subtotal', c.tax]);
+  if (c.cc > 0) items.push(['Credit Card Processing (3%)', 'Processing pass-through', c.cc]);
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  items.forEach(([label, sub, amt], i) => {
+    const rowHeight = 30;
+    y = ensureSpace(rowHeight + 30, y);
+
+    // Re-print table header if we just paginated
+    if (y === 60) {
+      doc.setFillColor(17, 24, 39);
+      doc.rect(MARGIN_X, y, 512, 22, 'F');
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9);
+      doc.setTextColor(255, 255, 255);
+      doc.text('DESCRIPTION', MARGIN_X + 14, y + 14);
+      doc.text('AMOUNT', 552, y + 14, { align: 'right' });
+      y += 22;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(10);
+    }
+
+    // Zebra row
+    if (i % 2 === 0) {
+      doc.setFillColor(249, 250, 251);
+      doc.rect(MARGIN_X, y, 512, rowHeight, 'F');
+    }
+
+    doc.setTextColor(17, 24, 39);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.text(label.length > 50 ? label.slice(0, 47) + '...' : label, MARGIN_X + 14, y + 13);
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(107, 114, 128);
+    const subTrunc = sub.length > 70 ? sub.slice(0, 67) + '...' : sub;
+    doc.text(subTrunc, MARGIN_X + 14, y + 24);
+
+    if (amt < 0) doc.setTextColor(16, 185, 129);
+    else doc.setTextColor(17, 24, 39);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10.5);
+    doc.text(`${amt < 0 ? '-$' : '$'}${fmt2(Math.abs(amt))}`, 552, y + 18, { align: 'right' });
+    y += rowHeight;
+  });
+
+  // Bottom border of table
+  doc.setDrawColor(229, 231, 235);
+  doc.setLineWidth(0.5);
+  doc.line(MARGIN_X, y, MARGIN_X + 512, y);
+  y += 18;
+
+  // ============ FINANCIAL SUMMARY ============
+  y = ensureSpace(150, y);
+
+  // Summary block right-aligned (320pt wide)
+  const sumX = MARGIN_X + 192; // 50 + 192 = 242
+  const sumW = 320;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(10);
+  doc.setTextColor(107, 114, 128);
+  doc.text('Subtotal (Total Quote)', sumX + 14, y + 4);
+  doc.setTextColor(31, 41, 55);
+  doc.text(`$${fmt2(c.total)}`, sumX + sumW - 14, y + 4, { align: 'right' });
+  y += 18;
+
+  if (invoiceState.deposit > 0) {
+    doc.setTextColor(107, 114, 128);
+    doc.text('Less: Deposit / Retainer Paid', sumX + 14, y + 4);
+    doc.setTextColor(16, 185, 129);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`−$${fmt2(invoiceState.deposit)}`, sumX + sumW - 14, y + 4, { align: 'right' });
+    doc.setFont('helvetica', 'normal');
+    y += 18;
+  }
+
+  y += 4;
+  doc.setDrawColor(229, 231, 235);
+  doc.line(sumX, y, sumX + sumW, y);
+  y += 12;
+
+  // Balance Due card — slate-900 with indigo rail
+  doc.setFillColor(17, 24, 39);
+  doc.roundedRect(sumX, y, sumW, 56, 8, 8, 'F');
+  doc.setFillColor(79, 70, 229);
+  doc.rect(sumX, y, 4, 56, 'F');
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(165, 180, 252);
+  doc.text('BALANCE DUE (USD)', sumX + 18, y + 22);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(22);
+  doc.setTextColor(255, 255, 255);
+  doc.text(`$${fmt2(balance)}`, sumX + sumW - 14, y + 38, { align: 'right' });
+  y += 76;
+
+  // ============ FOOTER NOTES ============
+  // Payment methods
+  if (invoiceState.paymentMethods) {
+    y = ensureSpace(60, y);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(17, 24, 39);
+    doc.text('PAYMENT METHODS', MARGIN_X, y);
+    doc.setDrawColor(79, 70, 229);
+    doc.setLineWidth(1.5);
+    doc.line(MARGIN_X, y + 4, MARGIN_X + 20, y + 4);
+    y += 16;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9);
+    doc.setTextColor(75, 85, 99);
+    const lines = doc.splitTextToSize(invoiceState.paymentMethods, 512);
+    lines.forEach(line => {
+      y = ensureSpace(14, y);
+      doc.text(line, MARGIN_X, y);
+      y += 13;
+    });
+    y += 8;
+  }
+
+  // Late fee policy
+  if (invoiceState.lateFee) {
+    y = ensureSpace(50, y);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(17, 24, 39);
+    doc.text('LATE FEE POLICY', MARGIN_X, y);
+    doc.setDrawColor(79, 70, 229);
+    doc.setLineWidth(1.5);
+    doc.line(MARGIN_X, y + 4, MARGIN_X + 20, y + 4);
+    y += 16;
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(75, 85, 99);
+    const lines = doc.splitTextToSize(invoiceState.lateFee, 512);
+    lines.forEach(line => {
+      y = ensureSpace(14, y);
+      doc.text(line, MARGIN_X, y);
+      y += 13;
+    });
+    y += 8;
+  }
+
+  // Cancellation policy
+  if (invoiceState.cancelPolicy) {
+    y = ensureSpace(50, y);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(9);
+    doc.setTextColor(17, 24, 39);
+    doc.text('CANCELLATION & REFUND POLICY', MARGIN_X, y);
+    doc.setDrawColor(79, 70, 229);
+    doc.setLineWidth(1.5);
+    doc.line(MARGIN_X, y + 4, MARGIN_X + 30, y + 4);
+    y += 16;
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(75, 85, 99);
+    const lines = doc.splitTextToSize(invoiceState.cancelPolicy, 512);
+    lines.forEach(line => {
+      y = ensureSpace(14, y);
+      doc.text(line, MARGIN_X, y);
+      y += 13;
+    });
+  }
+
+  // Page footer on each page
+  const pageCount = doc.internal.getNumberOfPages();
+  for (let p = 1; p <= pageCount; p++) {
+    doc.setPage(p);
+    doc.setDrawColor(229, 231, 235);
+    doc.setLineWidth(0.5);
+    doc.line(MARGIN_X, 760, 562, 760);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.setTextColor(156, 163, 175);
+    doc.text(`${headerName} · Invoice ${invoiceState.number}`, MARGIN_X, 776);
+    doc.text(`Page ${p} of ${pageCount}`, 562, 776, { align: 'right' });
+  }
+
+  // Save
+  const safeName = (state.djName || 'DJ').replace(/[^a-z0-9]/gi, '_');
+  const fileName = `${safeName}-${invoiceState.number}.pdf`;
+  doc.save(fileName);
+  closeInvoiceModal();
+  showToast('Invoice exported');
+});
+
+// Initialize
+recalc();
+</script>
+</body>
+</html>
